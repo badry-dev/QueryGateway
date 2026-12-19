@@ -5,11 +5,20 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
+      # Scanned by tests/test_admin_hash_command.py.
+      - ".env*.example"
+      - "*.md"
+      - "docs/**"
+      - ".github/**/*.md"
   push:
     branches:
       - main
     paths:
       - "backend/**"
+      - ".env*.example"
+      - "*.md"
+      - "docs/**"
+      - ".github/**/*.md"
 
 permissions:
   contents: read
