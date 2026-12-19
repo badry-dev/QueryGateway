@@ -51,7 +51,7 @@ async def get_health_dashboard(db: AsyncSession) -> dict[str, object]:
     try:
         await db.execute(text("SELECT 1"))
         dashboard.components["database"] = {"status": "ok"}
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - surface any DB failure as degraded
         dashboard.components["database"] = {"status": "error", "detail": str(exc)}
         dashboard.overall = "degraded"
 
@@ -180,7 +180,7 @@ async def get_health_dashboard(db: AsyncSession) -> dict[str, object]:
 
     # ── Endpoint / connection counts ──────────────────────────────────────
     try:
-        from app.models.connection import OracleConnection  # noqa: PLC0415
+        from app.models.connection import OracleConnection
 
         conn_result = await db.execute(
             select(func.count()).select_from(OracleConnection)

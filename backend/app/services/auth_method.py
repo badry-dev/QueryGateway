@@ -23,7 +23,7 @@ from app.auth.hashing import (
     hash_password,
     verify_password,
 )
-from app.auth.jwt_utils import TokenError, create_access_token, verify_access_token
+from app.auth.jwt_utils import create_access_token, verify_access_token
 from app.crypto import decrypt_password, encrypt_password
 from app.models.auth_method import AuthMethod, AuthMethodType
 from app.repositories.auth_method import AuthMethodRepository
@@ -314,7 +314,7 @@ class AuthMethodService:
                 token, secret=secret, algorithm=str(cfg.get("algorithm", "HS256"))
             )
             return str(payload.get("sub", ""))
-        except (TokenError, Exception):
+        except Exception:  # noqa: BLE001 - any decrypt/verify failure is an auth failure
             return None
 
     async def verify_basic(

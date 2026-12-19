@@ -257,7 +257,7 @@ async def execute_scheduled_job(
 
             # Clean up old snapshots according to configured retention.
             # snapshot_retention_count is a runtime DB setting (default: 5).
-            from app.repositories.settings import SettingsRepository  # noqa: PLC0415
+            from app.repositories.settings import SettingsRepository
 
             settings_repo = SettingsRepository(db)
             retention_setting = await settings_repo.get_by_key("snapshot_retention_count")
@@ -384,11 +384,11 @@ async def restore_active_schedules() -> int:
 
 async def start_scheduler() -> None:
     """Initialize and start the APScheduler instance."""
-    global _scheduler  # noqa: PLW0603
+    global _scheduler
 
     scheduler = None
     try:
-        from apscheduler.schedulers.asyncio import AsyncIOScheduler  # noqa: PLC0415
+        from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
         scheduler = AsyncIOScheduler(
             timezone=ZoneInfo("UTC"),
@@ -402,7 +402,7 @@ async def start_scheduler() -> None:
         _scheduler = scheduler
         log.info("scheduler_started")
         await restore_active_schedules()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         if _scheduler is not None:
             stop_scheduler()
         elif scheduler is not None:
@@ -416,7 +416,7 @@ async def start_scheduler() -> None:
 
 def stop_scheduler() -> None:
     """Shut down the scheduler gracefully."""
-    global _scheduler  # noqa: PLW0603
+    global _scheduler
     if _scheduler is not None:
         try:
             _scheduler.shutdown(wait=False)
@@ -439,7 +439,7 @@ def add_schedule_job(
         log.warning("scheduler_not_running", action="add_job")
         return None
 
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler  # noqa: PLC0415
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     scheduler: AsyncIOScheduler = _scheduler
 
@@ -491,7 +491,7 @@ def remove_schedule_job(schedule_id: uuid.UUID) -> None:
     if _scheduler is None:
         return
 
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler  # noqa: PLC0415
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     scheduler: AsyncIOScheduler = _scheduler
 
@@ -507,7 +507,7 @@ def pause_schedule_job(schedule_id: uuid.UUID) -> None:
     if _scheduler is None:
         return
 
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler  # noqa: PLC0415
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     scheduler: AsyncIOScheduler = _scheduler
 
@@ -523,7 +523,7 @@ def resume_schedule_job(schedule_id: uuid.UUID) -> None:
     if _scheduler is None:
         return
 
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler  # noqa: PLC0415
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     scheduler: AsyncIOScheduler = _scheduler
 

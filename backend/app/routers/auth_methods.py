@@ -91,7 +91,7 @@ async def create_api_key_method(
     db: AsyncSession = Depends(get_db),
     svc: AuthMethodService = Depends(_service),
 ) -> ApiKeyIssuedResponse:
-    from app.models.auth_method import AuthMethodType  # noqa: PLC0415
+    from app.models.auth_method import AuthMethodType
 
     if payload.method_type != AuthMethodType.api_key:
         raise HTTPException(

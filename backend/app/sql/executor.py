@@ -47,7 +47,7 @@ def _execute_sync(
     ``app.main`` (lifespan), so this function has no per-request setup
     beyond opening the connection.
     """
-    import oracledb  # noqa: PLC0415
+    import oracledb
 
     conn = oracledb.connect(user=username, password=password, dsn=dsn)
     try:

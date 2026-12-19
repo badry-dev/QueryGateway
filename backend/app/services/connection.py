@@ -195,7 +195,7 @@ class ConnectionService:
 
         def _probe(username: str, pwd: str, dsn: str, thick: bool, lib_dir: str) -> str | None:
             """Blocking Oracle probe — runs in a thread so the event loop is free."""
-            import oracledb  # noqa: PLC0415
+            import oracledb
 
             if thick:
                 oracledb.init_oracle_client(lib_dir=lib_dir or None)
@@ -210,7 +210,7 @@ class ConnectionService:
 
         start = time.monotonic()
         try:
-            from app.config import settings  # noqa: PLC0415
+            from app.config import settings
             oracle_version = await anyio.to_thread.run_sync(
                 partial(
                     _probe,
@@ -236,7 +236,7 @@ class ConnectionService:
                 oracle_version=oracle_version,
             )
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report any driver error as a failed test
             duration_ms = (time.monotonic() - start) * 1000
             log.warning(
                 "connection_test_failed",

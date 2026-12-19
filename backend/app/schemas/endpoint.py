@@ -229,7 +229,7 @@ class ParamDescriptor(BaseModel):
         if self.default_expression is not None and self.type != "date":
             raise ValueError("default_expression is supported only for date parameters.")
         if configured_defaults:
-            from app.sql.param_models import build_param_model  # noqa: PLC0415
+            from app.sql.param_models import build_param_model
 
             try:
                 model = build_param_model({"value": self.model_dump()})
