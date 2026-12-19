@@ -14,6 +14,15 @@ import bcrypt
 # bounded at this limit at the schema boundary (L4).
 BCRYPT_MAX_PASSWORD_BYTES = 72
 
+# The one documented way to mint ADMIN_PASSWORD_HASH. getpass keeps the
+# plaintext out of env files, docs copy-paste, and shell history; every
+# template and error message must quote this exact command
+# (enforced by tests/test_admin_hash_command.py).
+ADMIN_PASSWORD_HASH_COMMAND = (
+    'python -c "from getpass import getpass; from app.auth.hashing import hash_password; '
+    "print(hash_password(getpass('Admin password: ')))\""
+)
+
 
 def validate_password_length(plaintext: str) -> str:
     """Reject passwords longer than bcrypt's 72-byte input limit.
