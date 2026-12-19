@@ -11,6 +11,7 @@ import uuid
 import pytest
 from app.crypto import decrypt_password, encrypt_password
 from app.schemas.connection import ConnectionCreate, ConnectionResponse, ConnectionUpdate
+from httpx import AsyncClient
 
 # ── Crypto unit tests ─────────────────────────────────────────────────────────
 
@@ -119,11 +120,7 @@ def test_connection_response_has_no_password_field() -> None:
 
 
 @pytest.mark.integration
-async def test_create_connection(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_connection(async_client: AsyncClient) -> None:
     payload = {
         "name": "test-conn-create",
         "host": "oracle.example.com",
@@ -132,7 +129,7 @@ async def test_create_connection(async_client: object) -> None:
         "username": "hr",
         "password": "secret123",
     }
-    response = await client.post("/api/v1/admin/connections/", json=payload)
+    response = await async_client.post("/api/v1/admin/connections/", json=payload)
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "test-conn-create"
@@ -143,11 +140,7 @@ async def test_create_connection(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_create_duplicate_name_returns_409(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_duplicate_name_returns_409(async_client: AsyncClient) -> None:
     payload = {
         "name": "test-conn-dup",
         "host": "oracle.example.com",
@@ -155,28 +148,20 @@ async def test_create_duplicate_name_returns_409(async_client: object) -> None:
         "username": "hr",
         "password": "secret",
     }
-    r1 = await client.post("/api/v1/admin/connections/", json=payload)
+    r1 = await async_client.post("/api/v1/admin/connections/", json=payload)
     assert r1.status_code == 201
-    r2 = await client.post("/api/v1/admin/connections/", json=payload)
+    r2 = await async_client.post("/api/v1/admin/connections/", json=payload)
     assert r2.status_code == 409
 
 
 @pytest.mark.integration
-async def test_get_connection_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get(f"/api/v1/admin/connections/{uuid.uuid4()}")
+async def test_get_connection_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.get(f"/api/v1/admin/connections/{uuid.uuid4()}")
     assert response.status_code == 404
 
 
 @pytest.mark.integration
-async def test_list_connections(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_list_connections(async_client: AsyncClient) -> None:
     payload = {
         "name": "test-conn-list",
         "host": "oracle.example.com",
@@ -184,8 +169,8 @@ async def test_list_connections(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    await client.post("/api/v1/admin/connections/", json=payload)
-    response = await client.get("/api/v1/admin/connections/")
+    await async_client.post("/api/v1/admin/connections/", json=payload)
+    response = await async_client.get("/api/v1/admin/connections/")
     assert response.status_code == 200
     items = response.json()
     assert isinstance(items, list)
@@ -193,11 +178,7 @@ async def test_list_connections(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_update_connection(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_update_connection(async_client: AsyncClient) -> None:
     create_payload = {
         "name": "test-conn-update",
         "host": "oracle.example.com",
@@ -205,12 +186,12 @@ async def test_update_connection(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=create_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=create_payload)
     assert r.status_code == 201
     conn_id = r.json()["id"]
 
     update_payload = {"description": "Updated description", "port": 1522}
-    r2 = await client.put(f"/api/v1/admin/connections/{conn_id}", json=update_payload)
+    r2 = await async_client.put(f"/api/v1/admin/connections/{conn_id}", json=update_payload)
     assert r2.status_code == 200
     data = r2.json()
     assert data["description"] == "Updated description"
@@ -218,11 +199,7 @@ async def test_update_connection(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_delete_connection(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_delete_connection(async_client: AsyncClient) -> None:
     create_payload = {
         "name": "test-conn-delete",
         "host": "oracle.example.com",
@@ -230,34 +207,26 @@ async def test_delete_connection(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=create_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=create_payload)
     assert r.status_code == 201
     conn_id = r.json()["id"]
 
-    r_del = await client.delete(f"/api/v1/admin/connections/{conn_id}")
+    r_del = await async_client.delete(f"/api/v1/admin/connections/{conn_id}")
     assert r_del.status_code == 204
 
-    r_get = await client.get(f"/api/v1/admin/connections/{conn_id}")
+    r_get = await async_client.get(f"/api/v1/admin/connections/{conn_id}")
     assert r_get.status_code == 404
 
 
 @pytest.mark.integration
-async def test_test_connection_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.post(f"/api/v1/admin/connections/{uuid.uuid4()}/test")
+async def test_test_connection_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.post(f"/api/v1/admin/connections/{uuid.uuid4()}/test")
     assert response.status_code == 404
 
 
 @pytest.mark.integration
-async def test_password_not_in_response(async_client: object) -> None:
+async def test_password_not_in_response(async_client: AsyncClient) -> None:
     """Ensure password and encrypted_password are never present in any response."""
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
     payload = {
         "name": "test-conn-secure",
         "host": "oracle.example.com",
@@ -265,7 +234,7 @@ async def test_password_not_in_response(async_client: object) -> None:
         "username": "scott",
         "password": "do-not-expose",
     }
-    r = await client.post("/api/v1/admin/connections/", json=payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=payload)
     assert r.status_code == 201
     data = r.json()
     assert "password" not in data
@@ -274,13 +243,13 @@ async def test_password_not_in_response(async_client: object) -> None:
 
     # Also check GET single
     conn_id = data["id"]
-    r2 = await client.get(f"/api/v1/admin/connections/{conn_id}")
+    r2 = await async_client.get(f"/api/v1/admin/connections/{conn_id}")
     data2 = r2.json()
     assert "password" not in data2
     assert "encrypted_password" not in data2
 
     # And GET list
-    r3 = await client.get("/api/v1/admin/connections/")
+    r3 = await async_client.get("/api/v1/admin/connections/")
     for item in r3.json():
         assert "password" not in item
         assert "encrypted_password" not in item

@@ -36,10 +36,8 @@ def _unique(prefix: str) -> str:
 class TestE2ELifecycleSmoke:
     """Full lifecycle: connection → auth → endpoint → schedule → data."""
 
-    async def test_full_lifecycle(self, async_client: object) -> None:
+    async def test_full_lifecycle(self, async_client: AsyncClient) -> None:
         """Verify the complete admin workflow produces a functioning data endpoint."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # ── Step 1: Create a connection ──────────────────────────────────
         conn_name = _unique("e2e-conn")
         conn_payload = {
@@ -49,7 +47,7 @@ class TestE2ELifecycleSmoke:
             "username": "hr",
             "password": "secret123",
         }
-        r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+        r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
         assert r.status_code == 201, f"Connection create failed: {r.text}"
         conn_data = r.json()
         conn_id = conn_data["id"]
@@ -64,7 +62,7 @@ class TestE2ELifecycleSmoke:
             "method_type": "bearer",
             "expire_minutes": 60,
         }
-        r = await client.post("/api/v1/admin/auth/", json=auth_payload)
+        r = await async_client.post("/api/v1/admin/auth/", json=auth_payload)
         assert r.status_code == 201, f"Auth create failed: {r.text}"
         auth_data = r.json()
         auth_id = auth_data["id"]
@@ -72,7 +70,7 @@ class TestE2ELifecycleSmoke:
         assert "signing_secret" not in r.text  # secret not leaked
 
         # ── Step 3: Issue a JWT ──────────────────────────────────────────
-        r = await client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
+        r = await async_client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
         assert r.status_code == 200, f"Token issuance failed: {r.text}"
         token_data = r.json()
         jwt_token = token_data["token"]
@@ -93,7 +91,7 @@ class TestE2ELifecycleSmoke:
             "auth_method_id": auth_id,
             "data_strategy": "live",
         }
-        r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+        r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
         assert r.status_code == 201, f"Endpoint create failed: {r.text}"
         ep_data = r.json()
         ep_id = ep_data["id"]
@@ -103,13 +101,13 @@ class TestE2ELifecycleSmoke:
         assert ep_data["is_active"] is True
 
         # ── Step 5: Data endpoint without auth → 401 ────────────────────
-        r = await client.get(f"/api/v1/data/{ep_path}?dept_id=10")
+        r = await async_client.get(f"/api/v1/data/{ep_path}?dept_id=10")
         assert r.status_code == 401, f"Expected 401 without auth, got {r.status_code}"
 
         # ── Step 6: Data endpoint with valid auth → will try to execute SQL
         #            Since there is no real Oracle, the call will fail with 503
         #            (connection unavailable) or 500, but NOT 401/404.
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}?dept_id=10",
             headers={"Authorization": f"Bearer {jwt_token}"},
         )
@@ -119,33 +117,31 @@ class TestE2ELifecycleSmoke:
         )
 
         # ── Step 7: Deactivate endpoint → 404 ───────────────────────────
-        r = await client.put(
+        r = await async_client.put(
             f"/api/v1/admin/endpoints/{ep_id}",
             json={"is_active": False},
         )
         assert r.status_code == 200
         assert r.json()["is_active"] is False
 
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}?dept_id=10",
             headers={"Authorization": f"Bearer {jwt_token}"},
         )
         assert r.status_code == 404, "Deactivated endpoint should return 404"
 
         # ── Step 8: Re-activate endpoint ─────────────────────────────────
-        r = await client.put(
+        r = await async_client.put(
             f"/api/v1/admin/endpoints/{ep_id}",
             json={"is_active": True},
         )
         assert r.status_code == 200
         assert r.json()["is_active"] is True
 
-    async def test_snapshot_mode_endpoint(self, async_client: object) -> None:
+    async def test_snapshot_mode_endpoint(self, async_client: AsyncClient) -> None:
         """Snapshot-strategy endpoint returns 503 when no snapshot exists."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # Create connection
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("snap-conn"),
@@ -160,7 +156,7 @@ class TestE2ELifecycleSmoke:
 
         # Create snapshot endpoint (no auth for simplicity)
         ep_path = _unique("snap-data")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("snap-ep"),
@@ -175,12 +171,12 @@ class TestE2ELifecycleSmoke:
         ep_id = r.json()["id"]
 
         # Data endpoint should return 503 — no snapshot yet
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         assert r.status_code == 503
         assert "No snapshot available" in r.json()["detail"]
 
         # Create a schedule for this endpoint
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/schedules/",
             json={
                 "endpoint_id": ep_id,
@@ -236,17 +232,15 @@ class TestE2EAuthTypes:
         return ep_path
 
     async def test_bearer_auth_enforced(
-        self, async_client: object, unauth_client: AsyncClient
+        self, async_client: AsyncClient, unauth_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # Create bearer auth
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("bearer"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_connection_and_endpoint(client, auth_id)
+        ep_path = await self._create_connection_and_endpoint(async_client, auth_id)
 
         # The default `async_client` carries an admin bearer token (Phase 2);
         # the data plane has its own auth and admin tokens aren't valid
@@ -257,17 +251,15 @@ class TestE2EAuthTypes:
         assert "Bearer token required" in r.json()["detail"]
 
         # Wrong token → 401
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": "Bearer invalid.token.here"},
         )
         assert r.status_code == 401
 
-    async def test_basic_auth_enforced(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_basic_auth_enforced(self, async_client: AsyncClient) -> None:
         # Create basic auth
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={
                 "name": _unique("basic"),
@@ -277,16 +269,16 @@ class TestE2EAuthTypes:
             },
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_connection_and_endpoint(client, auth_id)
+        ep_path = await self._create_connection_and_endpoint(async_client, auth_id)
 
         # No auth → 401
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         assert r.status_code == 401
         assert "Basic credentials required" in r.json()["detail"]
 
         # Wrong password → 401
         creds = base64.b64encode(b"admin:wrong").decode()
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": f"Basic {creds}"},
         )
@@ -294,18 +286,16 @@ class TestE2EAuthTypes:
 
         # Correct credentials → should pass auth (fail downstream on Oracle)
         creds = base64.b64encode(b"admin:s3cr3t").decode()
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": f"Basic {creds}"},
         )
         assert r.status_code in (500, 503)  # auth passed, no Oracle
 
-    async def test_api_key_auth_enforced(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_api_key_auth_enforced(self, async_client: AsyncClient) -> None:
         # Create API key auth — first via /with-key to get the key
         apikey_name = _unique("apikey")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/with-key",
             json={"name": apikey_name, "method_type": "api_key"},
         )
@@ -313,37 +303,35 @@ class TestE2EAuthTypes:
         api_key = r.json()["api_key"]
 
         # Look up the auth method by listing and filtering by name
-        r = await client.get("/api/v1/admin/auth/")
+        r = await async_client.get("/api/v1/admin/auth/")
         auth_id = next(a["id"] for a in r.json() if a["name"] == apikey_name)
 
-        ep_path = await self._create_connection_and_endpoint(client, auth_id)
+        ep_path = await self._create_connection_and_endpoint(async_client, auth_id)
 
         # No auth → 401
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         assert r.status_code == 401
 
         # Wrong key → 401
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"X-Api-Key": "wrong_key_here"},
         )
         assert r.status_code == 401
 
         # Correct key → auth passes (fail downstream on Oracle)
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"X-Api-Key": api_key},
         )
         assert r.status_code in (500, 503)
 
-    async def test_no_auth_endpoint_accessible(self, async_client: object) -> None:
+    async def test_no_auth_endpoint_accessible(self, async_client: AsyncClient) -> None:
         """Endpoint without auth should be accessible without credentials."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        ep_path = await self._create_connection_and_endpoint(client, None)
+        ep_path = await self._create_connection_and_endpoint(async_client, None)
 
         # No auth required → should pass to query execution
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         # No Oracle → 500/503, but NOT 401
         assert r.status_code in (500, 503)
 
@@ -355,24 +343,21 @@ class TestE2EAuthTypes:
 class TestE2EHealthDashboard:
     """Health endpoints reflect system state correctly."""
 
-    async def test_liveness(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.get("/api/v1/admin/health/live")
+    async def test_liveness(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/health/live")
         assert r.status_code == 200
         assert r.json()["status"] == "ok"
 
-    async def test_readiness(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.get("/api/v1/admin/health/ready")
+    async def test_readiness(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/health/ready")
         assert r.status_code == 200
         data = r.json()
         assert data["status"] in ("ok", "degraded")
 
     async def test_dashboard_returns_expected_fields(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.get("/api/v1/admin/health/dashboard")
+        r = await async_client.get("/api/v1/admin/health/dashboard")
         assert r.status_code == 200
         data = r.json()
 
@@ -391,37 +376,33 @@ class TestE2EHealthDashboard:
 class TestE2ESettings:
     """Settings CRUD and validation integration."""
 
-    async def test_list_settings(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.get("/api/v1/admin/settings/")
+    async def test_list_settings(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/settings/")
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
-    async def test_get_known_setting(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
+    async def test_get_known_setting(self, async_client: AsyncClient) -> None:
         # GET-by-key does not seed; the list endpoint is what seeds defaults.
-        seed = await client.get("/api/v1/admin/settings/")
+        seed = await async_client.get("/api/v1/admin/settings/")
         assert seed.status_code == 200
-        r = await client.get("/api/v1/admin/settings/query_timeout_seconds")
+        r = await async_client.get("/api/v1/admin/settings/query_timeout_seconds")
         assert r.status_code == 200
         data = r.json()
         assert data["key"] == "query_timeout_seconds"
 
-    async def test_update_and_read_back(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.put(
+    async def test_update_and_read_back(self, async_client: AsyncClient) -> None:
+        r = await async_client.put(
             "/api/v1/admin/settings/query_timeout_seconds",
             json={"value": "45"},
         )
         assert r.status_code == 200
 
-        r = await client.get("/api/v1/admin/settings/query_timeout_seconds")
+        r = await async_client.get("/api/v1/admin/settings/query_timeout_seconds")
         assert r.status_code == 200
         assert r.json()["value"] == "45"
 
-    async def test_restart_keys_endpoint(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-        r = await client.get("/api/v1/admin/settings/restart-keys")
+    async def test_restart_keys_endpoint(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/settings/restart-keys")
         assert r.status_code == 200
         keys = r.json()
         assert isinstance(keys, list)
@@ -436,12 +417,10 @@ class TestE2ESettings:
 class TestE2EConnectionLifecycle:
     """Connection CRUD through the full API."""
 
-    async def test_create_list_update_delete(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_create_list_update_delete(self, async_client: AsyncClient) -> None:
         # Create
         name = _unique("lifecycle-conn")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": name,
@@ -455,12 +434,12 @@ class TestE2EConnectionLifecycle:
         conn_id = r.json()["id"]
 
         # List
-        r = await client.get("/api/v1/admin/connections/")
+        r = await async_client.get("/api/v1/admin/connections/")
         assert r.status_code == 200
         assert any(c["id"] == conn_id for c in r.json())
 
         # Update
-        r = await client.put(
+        r = await async_client.put(
             f"/api/v1/admin/connections/{conn_id}",
             json={"description": "Updated via E2E test"},
         )
@@ -468,9 +447,9 @@ class TestE2EConnectionLifecycle:
         assert r.json()["description"] == "Updated via E2E test"
 
         # Delete
-        r = await client.delete(f"/api/v1/admin/connections/{conn_id}")
+        r = await async_client.delete(f"/api/v1/admin/connections/{conn_id}")
         assert r.status_code == 204
 
         # Verify gone
-        r = await client.get(f"/api/v1/admin/connections/{conn_id}")
+        r = await async_client.get(f"/api/v1/admin/connections/{conn_id}")
         assert r.status_code == 404

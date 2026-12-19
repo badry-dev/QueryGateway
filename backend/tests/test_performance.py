@@ -23,23 +23,19 @@ def _unique(prefix: str) -> str:
 class TestAdminApiLatency:
     """Admin API response time sanity checks."""
 
-    async def test_connection_list_latency(self, async_client: object) -> None:
+    async def test_connection_list_latency(self, async_client: AsyncClient) -> None:
         """GET /connections/ should respond within 2 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.get("/api/v1/admin/connections/")
+        r = await async_client.get("/api/v1/admin/connections/")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 200
         assert elapsed < 2.0, f"Connection list took {elapsed:.2f}s"
 
-    async def test_connection_create_latency(self, async_client: object) -> None:
+    async def test_connection_create_latency(self, async_client: AsyncClient) -> None:
         """POST /connections/ should respond within 2 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("perf-conn"),
@@ -54,12 +50,10 @@ class TestAdminApiLatency:
         assert r.status_code == 201
         assert elapsed < 2.0, f"Connection create took {elapsed:.2f}s"
 
-    async def test_endpoint_create_latency(self, async_client: object) -> None:
+    async def test_endpoint_create_latency(self, async_client: AsyncClient) -> None:
         """POST /endpoints/ should respond within 2 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # Create connection first
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("perf-conn-ep"),
@@ -72,7 +66,7 @@ class TestAdminApiLatency:
         conn_id = r.json()["id"]
 
         start = time.monotonic()
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("perf-ep"),
@@ -87,23 +81,19 @@ class TestAdminApiLatency:
         assert r.status_code == 201
         assert elapsed < 2.0, f"Endpoint create took {elapsed:.2f}s"
 
-    async def test_health_dashboard_latency(self, async_client: object) -> None:
+    async def test_health_dashboard_latency(self, async_client: AsyncClient) -> None:
         """GET /health/dashboard should respond within 3 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.get("/api/v1/admin/health/dashboard")
+        r = await async_client.get("/api/v1/admin/health/dashboard")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 200
         assert elapsed < 3.0, f"Health dashboard took {elapsed:.2f}s"
 
-    async def test_settings_list_latency(self, async_client: object) -> None:
+    async def test_settings_list_latency(self, async_client: AsyncClient) -> None:
         """GET /settings/ should respond within 2 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.get("/api/v1/admin/settings/")
+        r = await async_client.get("/api/v1/admin/settings/")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 200
@@ -114,23 +104,19 @@ class TestAdminApiLatency:
 class TestDataApiLatency:
     """Data endpoint response time sanity checks."""
 
-    async def test_data_404_latency(self, async_client: object) -> None:
+    async def test_data_404_latency(self, async_client: AsyncClient) -> None:
         """404 on non-existent data path should be fast."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.get("/api/v1/data/nonexistent-path")
+        r = await async_client.get("/api/v1/data/nonexistent-path")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 404
         assert elapsed < 1.0, f"Data 404 took {elapsed:.2f}s"
 
-    async def test_data_auth_rejection_latency(self, async_client: object) -> None:
+    async def test_data_auth_rejection_latency(self, async_client: AsyncClient) -> None:
         """Auth rejection on a protected endpoint should be fast."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # Create protected endpoint
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("perf-auth-conn"),
@@ -142,14 +128,14 @@ class TestDataApiLatency:
         )
         conn_id = r.json()["id"]
 
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("perf-auth"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
 
         ep_path = _unique("perf-auth-data")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("perf-auth-ep"),
@@ -163,17 +149,15 @@ class TestDataApiLatency:
 
         # Measure auth rejection time
         start = time.monotonic()
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 401
         assert elapsed < 1.0, f"Auth rejection took {elapsed:.2f}s"
 
-    async def test_snapshot_503_latency(self, async_client: object) -> None:
+    async def test_snapshot_503_latency(self, async_client: AsyncClient) -> None:
         """503 for missing snapshot should be fast."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("perf-snap-conn"),
@@ -186,7 +170,7 @@ class TestDataApiLatency:
         conn_id = r.json()["id"]
 
         ep_path = _unique("perf-snap-data")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("perf-snap-ep"),
@@ -200,7 +184,7 @@ class TestDataApiLatency:
         assert r.status_code == 201
 
         start = time.monotonic()
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 503
@@ -211,13 +195,11 @@ class TestDataApiLatency:
 class TestBulkOperationPerformance:
     """Verify bulk operations don't degrade."""
 
-    async def test_create_many_connections(self, async_client: object) -> None:
+    async def test_create_many_connections(self, async_client: AsyncClient) -> None:
         """Creating 20 connections should complete in under 10 seconds."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
         for i in range(20):
-            r = await client.post(
+            r = await async_client.post(
                 "/api/v1/admin/connections/",
                 json={
                     "name": _unique(f"bulk-conn-{i}"),
@@ -232,12 +214,10 @@ class TestBulkOperationPerformance:
 
         assert elapsed < 10.0, f"Creating 20 connections took {elapsed:.2f}s"
 
-    async def test_list_connections_with_many(self, async_client: object) -> None:
+    async def test_list_connections_with_many(self, async_client: AsyncClient) -> None:
         """Listing connections with many rows should still be fast."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         start = time.monotonic()
-        r = await client.get("/api/v1/admin/connections/")
+        r = await async_client.get("/api/v1/admin/connections/")
         elapsed = time.monotonic() - start
 
         assert r.status_code == 200

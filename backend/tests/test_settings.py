@@ -7,6 +7,7 @@ Integration tests (requiring PostgreSQL) are marked with @pytest.mark.integratio
 import pytest
 from app.schemas.setting import SettingBulkUpdate, SettingResponse, SettingUpdate
 from app.services.settings import KNOWN_SETTINGS, VALID_LOG_LEVELS, SettingsService
+from httpx import AsyncClient
 
 # ── Schema validation unit tests ─────────────────────────────────────────────
 
@@ -65,12 +66,8 @@ def test_restart_required_keys() -> None:
 
 
 @pytest.mark.integration
-async def test_list_settings(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/settings/")
+async def test_list_settings(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/settings/")
     assert response.status_code == 200
     data = response.json()
     assert isinstance(data, list)
@@ -81,40 +78,28 @@ async def test_list_settings(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_get_setting(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_get_setting(async_client: AsyncClient) -> None:
     # Seed settings first
-    await client.get("/api/v1/admin/settings/")
+    await async_client.get("/api/v1/admin/settings/")
 
-    response = await client.get("/api/v1/admin/settings/log_level")
+    response = await async_client.get("/api/v1/admin/settings/log_level")
     assert response.status_code == 200
     data = response.json()
     assert data["key"] == "log_level"
 
 
 @pytest.mark.integration
-async def test_get_setting_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/settings/nonexistent_key")
+async def test_get_setting_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/settings/nonexistent_key")
     assert response.status_code == 404
 
 
 @pytest.mark.integration
-async def test_update_setting(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_update_setting(async_client: AsyncClient) -> None:
     # Seed first
-    await client.get("/api/v1/admin/settings/")
+    await async_client.get("/api/v1/admin/settings/")
 
-    response = await client.put(
+    response = await async_client.put(
         "/api/v1/admin/settings/log_level",
         json={"value": "DEBUG"},
     )
@@ -124,14 +109,10 @@ async def test_update_setting(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_update_setting_invalid_log_level(async_client: object) -> None:
-    from httpx import AsyncClient
+async def test_update_setting_invalid_log_level(async_client: AsyncClient) -> None:
+    await async_client.get("/api/v1/admin/settings/")
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    await client.get("/api/v1/admin/settings/")
-
-    response = await client.put(
+    response = await async_client.put(
         "/api/v1/admin/settings/log_level",
         json={"value": "INVALID"},
     )
@@ -140,14 +121,10 @@ async def test_update_setting_invalid_log_level(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_update_setting_invalid_timeout(async_client: object) -> None:
-    from httpx import AsyncClient
+async def test_update_setting_invalid_timeout(async_client: AsyncClient) -> None:
+    await async_client.get("/api/v1/admin/settings/")
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    await client.get("/api/v1/admin/settings/")
-
-    response = await client.put(
+    response = await async_client.put(
         "/api/v1/admin/settings/query_timeout_seconds",
         json={"value": "999"},
     )
@@ -156,12 +133,8 @@ async def test_update_setting_invalid_timeout(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_restart_required_keys_endpoint(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/settings/restart-keys")
+async def test_restart_required_keys_endpoint(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/settings/restart-keys")
     assert response.status_code == 200
     keys = response.json()
     assert isinstance(keys, list)
@@ -169,23 +142,15 @@ async def test_restart_required_keys_endpoint(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_health_live(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/health/live")
+async def test_health_live(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/health/live")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
 @pytest.mark.integration
-async def test_health_ready(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/health/ready")
+async def test_health_ready(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/health/ready")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
@@ -193,12 +158,8 @@ async def test_health_ready(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_health_dashboard(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/health/dashboard")
+async def test_health_dashboard(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/health/dashboard")
     assert response.status_code == 200
     data = response.json()
     assert "overall" in data

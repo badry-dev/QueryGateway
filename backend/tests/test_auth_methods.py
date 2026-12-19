@@ -15,6 +15,7 @@ from app.auth.hashing import (
 )
 from app.auth.jwt_utils import TokenError, create_access_token, verify_access_token
 from app.schemas.auth_method import AuthMethodCreate, AuthMethodResponse, AuthMethodUpdate
+from httpx import AsyncClient
 
 # ── Hashing unit tests ────────────────────────────────────────────────────────
 
@@ -145,12 +146,9 @@ def test_auth_method_update_all_optional() -> None:
 
 
 @pytest.mark.integration
-async def test_create_bearer_method(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
+async def test_create_bearer_method(async_client: AsyncClient) -> None:
     payload = {"name": "test-bearer", "method_type": "bearer", "expire_minutes": 120}
-    r = await client.post("/api/v1/admin/auth/", json=payload)
+    r = await async_client.post("/api/v1/admin/auth/", json=payload)
     assert r.status_code == 201
     data = r.json()
     assert data["method_type"] == "bearer"
@@ -161,17 +159,14 @@ async def test_create_bearer_method(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_create_basic_method(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
+async def test_create_basic_method(async_client: AsyncClient) -> None:
     payload = {
         "name": "test-basic",
         "method_type": "basic",
         "username": "admin",
         "password": "s3cr3t",
     }
-    r = await client.post("/api/v1/admin/auth/", json=payload)
+    r = await async_client.post("/api/v1/admin/auth/", json=payload)
     assert r.status_code == 201
     data = r.json()
     assert data["username"] == "admin"
@@ -180,12 +175,9 @@ async def test_create_basic_method(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_create_api_key_method(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
+async def test_create_api_key_method(async_client: AsyncClient) -> None:
     payload = {"name": "test-apikey", "method_type": "api_key", "key_prefix": "test_"}
-    r = await client.post("/api/v1/admin/auth/with-key", json=payload)
+    r = await async_client.post("/api/v1/admin/auth/with-key", json=payload)
     assert r.status_code == 201
     data = r.json()
     assert data["api_key"].startswith("test_")
@@ -193,29 +185,23 @@ async def test_create_api_key_method(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_create_duplicate_name_returns_409(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
+async def test_create_duplicate_name_returns_409(async_client: AsyncClient) -> None:
     payload = {"name": "test-dup-auth", "method_type": "bearer"}
-    r1 = await client.post("/api/v1/admin/auth/", json=payload)
+    r1 = await async_client.post("/api/v1/admin/auth/", json=payload)
     assert r1.status_code == 201
-    r2 = await client.post("/api/v1/admin/auth/", json=payload)
+    r2 = await async_client.post("/api/v1/admin/auth/", json=payload)
     assert r2.status_code == 409
 
 
 @pytest.mark.integration
-async def test_issue_token_bearer(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.post(
+async def test_issue_token_bearer(async_client: AsyncClient) -> None:
+    r = await async_client.post(
         "/api/v1/admin/auth/", json={"name": "bearer-for-token", "method_type": "bearer"}
     )
     assert r.status_code == 201
     auth_id = r.json()["id"]
 
-    r2 = await client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
+    r2 = await async_client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
     assert r2.status_code == 200
     data = r2.json()
     assert "token" in data
@@ -224,69 +210,54 @@ async def test_issue_token_bearer(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_issue_token_wrong_type_returns_422(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.post(
+async def test_issue_token_wrong_type_returns_422(async_client: AsyncClient) -> None:
+    r = await async_client.post(
         "/api/v1/admin/auth/",
         json={"name": "basic-no-token", "method_type": "basic", "username": "u", "password": "p"},
     )
     assert r.status_code == 201
     auth_id = r.json()["id"]
 
-    r2 = await client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
+    r2 = await async_client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
     assert r2.status_code == 422
 
 
 @pytest.mark.integration
-async def test_rotate_bearer(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.post(
+async def test_rotate_bearer(async_client: AsyncClient) -> None:
+    r = await async_client.post(
         "/api/v1/admin/auth/", json={"name": "bearer-rotate", "method_type": "bearer"}
     )
     auth_id = r.json()["id"]
 
-    await client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
+    await async_client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
 
-    rot = await client.post(f"/api/v1/admin/auth/{auth_id}/rotate")
+    rot = await async_client.post(f"/api/v1/admin/auth/{auth_id}/rotate")
     assert rot.status_code == 200
     assert "rotated" in rot.json()["message"].lower()
 
 
 @pytest.mark.integration
-async def test_delete_auth_method(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.post(
+async def test_delete_auth_method(async_client: AsyncClient) -> None:
+    r = await async_client.post(
         "/api/v1/admin/auth/", json={"name": "to-delete-auth", "method_type": "bearer"}
     )
     auth_id = r.json()["id"]
 
-    r_del = await client.delete(f"/api/v1/admin/auth/{auth_id}")
+    r_del = await async_client.delete(f"/api/v1/admin/auth/{auth_id}")
     assert r_del.status_code == 204
 
-    r_get = await client.get(f"/api/v1/admin/auth/{auth_id}")
+    r_get = await async_client.get(f"/api/v1/admin/auth/{auth_id}")
     assert r_get.status_code == 404
 
 
 @pytest.mark.integration
-async def test_get_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.get(f"/api/v1/admin/auth/{uuid.uuid4()}")
+async def test_get_not_found(async_client: AsyncClient) -> None:
+    r = await async_client.get(f"/api/v1/admin/auth/{uuid.uuid4()}")
     assert r.status_code == 404
 
 
 @pytest.mark.integration
-async def test_data_stub_returns_404(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.get("/api/v1/data/any/path")
+async def test_data_stub_returns_404(async_client: AsyncClient) -> None:
+    r = await async_client.get("/api/v1/data/any/path")
     assert r.status_code == 404
     assert "No endpoint registered" in r.json()["detail"]
