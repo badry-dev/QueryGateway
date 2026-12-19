@@ -22,6 +22,8 @@ from app.schemas.endpoint import (
     extract_bind_params,
     validate_sql_safety,
 )
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ── SQL safety unit tests ────────────────────────────────────────────────────
 
@@ -467,11 +469,7 @@ async def test_sql_preview_rejects_invalid_typed_date_before_oracle(
 
 
 @pytest.mark.integration
-async def test_create_endpoint(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_endpoint(async_client: AsyncClient) -> None:
     # First create a connection for the endpoint
     conn_payload = {
         "name": f"test-conn-ep-{uuid.uuid4().hex[:8]}",
@@ -480,7 +478,7 @@ async def test_create_endpoint(async_client: object) -> None:
         "username": "hr",
         "password": "secret",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     assert r.status_code == 201
     conn_id = r.json()["id"]
 
@@ -494,7 +492,7 @@ async def test_create_endpoint(async_client: object) -> None:
         },
         "allow_unauthenticated": True,
     }
-    response = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    response = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == ep_payload["name"]
@@ -505,11 +503,7 @@ async def test_create_endpoint(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_create_duplicate_name_returns_409(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_duplicate_name_returns_409(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-dup-ep-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -517,7 +511,7 @@ async def test_create_duplicate_name_returns_409(async_client: object) -> None:
         "username": "hr",
         "password": "secret",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_name = f"dup-endpoint-{uuid.uuid4().hex[:8]}"
@@ -528,20 +522,16 @@ async def test_create_duplicate_name_returns_409(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "allow_unauthenticated": True,
     }
-    r1 = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r1 = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r1.status_code == 201
 
     ep_payload["path"] = f"dup-path2-{uuid.uuid4().hex[:8]}"
-    r2 = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r2 = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r2.status_code == 409
 
 
 @pytest.mark.integration
-async def test_create_duplicate_path_returns_409(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_duplicate_path_returns_409(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-dup-path-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -549,7 +539,7 @@ async def test_create_duplicate_path_returns_409(async_client: object) -> None:
         "username": "hr",
         "password": "secret",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_path = f"dup-path-{uuid.uuid4().hex[:8]}"
@@ -560,30 +550,22 @@ async def test_create_duplicate_path_returns_409(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "allow_unauthenticated": True,
     }
-    r1 = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r1 = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r1.status_code == 201
 
     ep_payload["name"] = f"ep2-{uuid.uuid4().hex[:8]}"
-    r2 = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r2 = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r2.status_code == 409
 
 
 @pytest.mark.integration
-async def test_get_endpoint_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get(f"/api/v1/admin/endpoints/{uuid.uuid4()}")
+async def test_get_endpoint_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.get(f"/api/v1/admin/endpoints/{uuid.uuid4()}")
     assert response.status_code == 404
 
 
 @pytest.mark.integration
-async def test_list_endpoints(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_list_endpoints(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-list-ep-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -591,7 +573,7 @@ async def test_list_endpoints(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_name = f"list-ep-{uuid.uuid4().hex[:8]}"
@@ -602,9 +584,9 @@ async def test_list_endpoints(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "allow_unauthenticated": True,
     }
-    await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
 
-    response = await client.get("/api/v1/admin/endpoints/")
+    response = await async_client.get("/api/v1/admin/endpoints/")
     assert response.status_code == 200
     items = response.json()
     assert isinstance(items, list)
@@ -612,11 +594,7 @@ async def test_list_endpoints(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_update_endpoint(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_update_endpoint(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-upd-ep-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -624,7 +602,7 @@ async def test_update_endpoint(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_payload = {
@@ -634,12 +612,12 @@ async def test_update_endpoint(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "allow_unauthenticated": True,
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r.status_code == 201
     ep_id = r.json()["id"]
 
     update_payload = {"description": "Updated description", "is_deprecated": True}
-    r2 = await client.put(f"/api/v1/admin/endpoints/{ep_id}", json=update_payload)
+    r2 = await async_client.put(f"/api/v1/admin/endpoints/{ep_id}", json=update_payload)
     assert r2.status_code == 200
     data = r2.json()
     assert data["description"] == "Updated description"
@@ -648,11 +626,8 @@ async def test_update_endpoint(async_client: object) -> None:
 
 @pytest.mark.integration
 async def test_update_live_endpoint_to_snapshot_leaves_values_to_schedule(
-    async_client: object,
+    async_client: AsyncClient,
 ) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
     conn_payload = {
         "name": f"test-conn-snapshot-update-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -660,8 +635,8 @@ async def test_update_live_endpoint_to_snapshot_leaves_values_to_schedule(
         "username": "scott",
         "password": "tiger",
     }
-    connection = await client.post("/api/v1/admin/connections/", json=conn_payload)
-    endpoint = await client.post(
+    connection = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"snapshot-update-{uuid.uuid4().hex[:8]}",
@@ -684,7 +659,7 @@ async def test_update_live_endpoint_to_snapshot_leaves_values_to_schedule(
     )
     assert endpoint.status_code == 201
 
-    updated = await client.put(
+    updated = await async_client.put(
         f"/api/v1/admin/endpoints/{endpoint.json()['id']}",
         json={"data_strategy": "snapshot"},
     )
@@ -695,17 +670,13 @@ async def test_update_live_endpoint_to_snapshot_leaves_values_to_schedule(
 
 @pytest.mark.integration
 async def test_update_snapshot_with_invalid_stored_schema_returns_422(
-    async_client: object,
-    db_session: object,
+    async_client: AsyncClient,
+    db_session: AsyncSession,
 ) -> None:
     from app.models.endpoint import ApiEndpoint
-    from httpx import AsyncClient
     from sqlalchemy import update
-    from sqlalchemy.ext.asyncio import AsyncSession
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    session: AsyncSession = db_session  # type: ignore[assignment]
-    connection = await client.post(
+    connection = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"test-conn-invalid-schema-update-{uuid.uuid4().hex[:8]}",
@@ -715,7 +686,7 @@ async def test_update_snapshot_with_invalid_stored_schema_returns_422(
             "password": "tiger",
         },
     )
-    endpoint = await client.post(
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"invalid-schema-update-{uuid.uuid4().hex[:8]}",
@@ -737,17 +708,17 @@ async def test_update_snapshot_with_invalid_stored_schema_returns_422(
     assert endpoint.status_code == 201
     endpoint_id = uuid.UUID(endpoint.json()["id"])
 
-    await session.execute(
+    await db_session.execute(
         update(ApiEndpoint)
         .where(ApiEndpoint.id == endpoint_id)
         .values(
             param_schema_json={"store_id": {"type": "integer", "required": True, "default": "abc"}}
         )
     )
-    await session.flush()
-    session.expire_all()
+    await db_session.flush()
+    db_session.expire_all()
 
-    response = await client.put(
+    response = await async_client.put(
         f"/api/v1/admin/endpoints/{endpoint_id}",
         json={"description": "still invalid"},
     )
@@ -757,11 +728,7 @@ async def test_update_snapshot_with_invalid_stored_schema_returns_422(
 
 
 @pytest.mark.integration
-async def test_delete_endpoint(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_delete_endpoint(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-del-ep-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -769,7 +736,7 @@ async def test_delete_endpoint(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_payload = {
@@ -779,34 +746,29 @@ async def test_delete_endpoint(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "allow_unauthenticated": True,
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r.status_code == 201
     ep_id = r.json()["id"]
 
-    r_del = await client.delete(f"/api/v1/admin/endpoints/{ep_id}")
+    r_del = await async_client.delete(f"/api/v1/admin/endpoints/{ep_id}")
     assert r_del.status_code == 204
 
-    r_get = await client.get(f"/api/v1/admin/endpoints/{ep_id}")
+    r_get = await async_client.get(f"/api/v1/admin/endpoints/{ep_id}")
     assert r_get.status_code == 404
 
 
 @pytest.mark.integration
 async def test_delete_endpoint_preserves_job_history_and_removes_scheduler_job(
-    async_client: object,
-    db_session: object,
+    async_client: AsyncClient,
+    db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from datetime import UTC, datetime
 
     from app.models.job_run import JobRun, JobRunStatus
-    from httpx import AsyncClient
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    session: AsyncSession = db_session  # type: ignore[assignment]
-
-    connection = await client.post(
+    connection = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"test-conn-del-history-{uuid.uuid4().hex[:8]}",
@@ -818,7 +780,7 @@ async def test_delete_endpoint_preserves_job_history_and_removes_scheduler_job(
     )
     assert connection.status_code == 201
 
-    endpoint = await client.post(
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"del-history-{uuid.uuid4().hex[:8]}",
@@ -832,7 +794,7 @@ async def test_delete_endpoint_preserves_job_history_and_removes_scheduler_job(
     assert endpoint.status_code == 201
     endpoint_id = endpoint.json()["id"]
 
-    schedule = await client.post(
+    schedule = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -844,7 +806,7 @@ async def test_delete_endpoint_preserves_job_history_and_removes_scheduler_job(
     schedule_id = schedule.json()["id"]
 
     run_id = uuid.uuid4()
-    session.add(
+    db_session.add(
         JobRun(
             id=run_id,
             schedule_id=uuid.UUID(schedule_id),
@@ -855,35 +817,31 @@ async def test_delete_endpoint_preserves_job_history_and_removes_scheduler_job(
             row_count=1,
         )
     )
-    await session.commit()
+    await db_session.commit()
 
     removed_jobs: list[uuid.UUID] = []
     monkeypatch.setattr("app.routers.endpoints.remove_schedule_job", removed_jobs.append)
 
-    deleted = await client.delete(f"/api/v1/admin/endpoints/{endpoint_id}")
+    deleted = await async_client.delete(f"/api/v1/admin/endpoints/{endpoint_id}")
     assert deleted.status_code == 204
     assert removed_jobs == [uuid.UUID(schedule_id)]
 
-    ids = await session.execute(
+    ids = await db_session.execute(
         select(JobRun.endpoint_id, JobRun.schedule_id).where(JobRun.id == run_id)
     )
     assert ids.one() == (None, None)
 
-    historical_run = await client.get(f"/api/v1/admin/schedules/jobs/{run_id}")
+    historical_run = await async_client.get(f"/api/v1/admin/schedules/jobs/{run_id}")
     assert historical_run.status_code == 200
     assert historical_run.json()["endpoint_id"] is None
     assert historical_run.json()["schedule_id"] is None
 
-    deleted_schedule = await client.get(f"/api/v1/admin/schedules/{schedule_id}")
+    deleted_schedule = await async_client.get(f"/api/v1/admin/schedules/{schedule_id}")
     assert deleted_schedule.status_code == 404
 
 
 @pytest.mark.integration
-async def test_data_endpoint_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/data/nonexistent-path")
+async def test_data_endpoint_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/data/nonexistent-path")
     assert response.status_code == 404
     assert "No endpoint registered" in response.json()["detail"]

@@ -16,6 +16,7 @@ import re
 import uuid
 
 import pytest
+from httpx import AsyncClient
 
 # ── Migration file structure tests ───────────────────────────────────────────
 
@@ -239,24 +240,16 @@ class TestAlembicConfig:
 class TestSchemaCreation:
     """Verify schema creation from models matches expectations."""
 
-    async def test_tables_created(self, async_client: object) -> None:
+    async def test_tables_created(self, async_client: AsyncClient) -> None:
         """The conftest engine fixture creates all tables; verify key tables exist."""
-        from httpx import AsyncClient
-
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # If we can hit the health endpoint, tables are created
-        r = await client.get("/api/v1/admin/health/ready")
+        r = await async_client.get("/api/v1/admin/health/ready")
         assert r.status_code == 200
 
-    async def test_connection_crud_after_fresh_schema(self, async_client: object) -> None:
+    async def test_connection_crud_after_fresh_schema(self, async_client: AsyncClient) -> None:
         """Verify CRUD operations work on fresh schema."""
-        from httpx import AsyncClient
-
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         name = f"migration-test-{uuid.uuid4().hex[:8]}"
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": name,
@@ -269,5 +262,5 @@ class TestSchemaCreation:
         assert r.status_code == 201
 
         conn_id = r.json()["id"]
-        r = await client.delete(f"/api/v1/admin/connections/{conn_id}")
+        r = await async_client.delete(f"/api/v1/admin/connections/{conn_id}")
         assert r.status_code == 204

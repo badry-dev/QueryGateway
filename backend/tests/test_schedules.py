@@ -21,6 +21,8 @@ from app.schemas.schedule import (
     SnapshotDetailResponse,
     SnapshotResponse,
 )
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ── Schema validation unit tests ─────────────────────────────────────────────
 
@@ -238,11 +240,8 @@ def test_snapshot_detail_response_fields() -> None:
 # ── API integration tests (require PostgreSQL) ──────────────────────────────
 
 
-async def _create_snapshot_endpoint_with_date_range(client: object) -> str:
-    from httpx import AsyncClient
-
-    typed_client: AsyncClient = client  # type: ignore[assignment]
-    connection = await typed_client.post(
+async def _create_snapshot_endpoint_with_date_range(client: AsyncClient) -> str:
+    connection = await client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"schedule-binding-conn-{uuid.uuid4().hex[:8]}",
@@ -253,7 +252,7 @@ async def _create_snapshot_endpoint_with_date_range(client: object) -> str:
         },
     )
     assert connection.status_code == 201
-    endpoint = await typed_client.post(
+    endpoint = await client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"schedule-binding-ep-{uuid.uuid4().hex[:8]}",
@@ -290,14 +289,11 @@ async def _create_snapshot_endpoint_with_date_range(client: object) -> str:
 
 @pytest.mark.integration
 async def test_schedule_bindings_are_required_at_schedule_creation(
-    async_client: object,
+    async_client: AsyncClient,
 ) -> None:
-    from httpx import AsyncClient
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-
-    missing = await client.post(
+    missing = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -312,7 +308,7 @@ async def test_schedule_bindings_are_required_at_schedule_creation(
     assert missing.status_code == 422
     assert "Missing schedule bindings: :start_date" in missing.json()["detail"]
 
-    created = await client.post(
+    created = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -336,13 +332,10 @@ async def test_schedule_bindings_are_required_at_schedule_creation(
 
 @pytest.mark.integration
 async def test_endpoint_update_cannot_invalidate_attached_schedule(
-    async_client: object,
+    async_client: AsyncClient,
 ) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-    created = await client.post(
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
+    created = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -357,7 +350,7 @@ async def test_endpoint_update_cannot_invalidate_attached_schedule(
     )
     assert created.status_code == 201
 
-    invalid_type = await client.put(
+    invalid_type = await async_client.put(
         f"/api/v1/admin/endpoints/{endpoint_id}",
         json={
             "param_schema": {
@@ -383,7 +376,7 @@ async def test_endpoint_update_cannot_invalidate_attached_schedule(
     assert invalid_type.status_code == 422
     assert ":start_date must be a date parameter" in invalid_type.json()["detail"]
 
-    invalid_schema = await client.put(
+    invalid_schema = await async_client.put(
         f"/api/v1/admin/endpoints/{endpoint_id}",
         json={
             "param_schema": {
@@ -409,24 +402,21 @@ async def test_endpoint_update_cannot_invalidate_attached_schedule(
     assert invalid_schema.status_code == 422
     assert "continue to match" in invalid_schema.json()["detail"]
 
-    live_strategy = await client.put(
+    live_strategy = await async_client.put(
         f"/api/v1/admin/endpoints/{endpoint_id}",
         json={"data_strategy": "live"},
     )
     assert live_strategy.status_code == 422
     assert "Delete the attached schedule" in live_strategy.json()["detail"]
 
-    unchanged = await client.get(f"/api/v1/admin/endpoints/{endpoint_id}")
+    unchanged = await async_client.get(f"/api/v1/admin/endpoints/{endpoint_id}")
     assert unchanged.json()["data_strategy"] == "snapshot"
     assert set(unchanged.json()["param_schema"]) == {"start_date", "end_date"}
 
 
 @pytest.mark.integration
-async def test_schedule_rejects_live_endpoint(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    connection = await client.post(
+async def test_schedule_rejects_live_endpoint(async_client: AsyncClient) -> None:
+    connection = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"live-schedule-conn-{uuid.uuid4().hex[:8]}",
@@ -436,7 +426,7 @@ async def test_schedule_rejects_live_endpoint(async_client: object) -> None:
             "password": "test-password",
         },
     )
-    endpoint = await client.post(
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"live-schedule-ep-{uuid.uuid4().hex[:8]}",
@@ -448,7 +438,7 @@ async def test_schedule_rejects_live_endpoint(async_client: object) -> None:
         },
     )
 
-    response = await client.post(
+    response = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint.json()["id"],
@@ -462,13 +452,10 @@ async def test_schedule_rejects_live_endpoint(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_preview_schedule_resolves_next_runs(async_client: object) -> None:
-    from httpx import AsyncClient
+async def test_preview_schedule_resolves_next_runs(async_client: AsyncClient) -> None:
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-
-    response = await client.post(
+    response = await async_client.post(
         "/api/v1/admin/schedules/preview",
         json={
             "endpoint_id": endpoint_id,
@@ -494,26 +481,23 @@ async def test_preview_schedule_resolves_next_runs(async_client: object) -> None
 
 @pytest.mark.integration
 async def test_scheduled_execution_persists_logical_context_and_is_idempotent(
-    async_client: object,
-    db_session: object,
+    async_client: AsyncClient,
+    db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from unittest.mock import AsyncMock
 
     from app.services import scheduler as scheduler_service
-    from httpx import AsyncClient
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    db: AsyncSession = db_session  # type: ignore[assignment]
-    assert db.bind is not None
+    assert db_session.bind is not None
     monkeypatch.setattr(
         scheduler_service,
         "AsyncSessionLocal",
-        async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False),
+        async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False),
     )
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-    created = await client.post(
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
+    created = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -551,7 +535,7 @@ async def test_scheduled_execution_persists_logical_context_and_is_idempotent(
         scheduled_for=scheduled_for,
     )
 
-    runs_response = await client.get(
+    runs_response = await async_client.get(
         "/api/v1/admin/schedules/jobs/",
         params={"schedule_id": schedule_id},
     )
@@ -579,28 +563,25 @@ async def test_scheduled_execution_persists_logical_context_and_is_idempotent(
 
 @pytest.mark.integration
 async def test_scheduled_execution_rejects_rows_outside_resolved_snapshot_window(
-    async_client: object,
-    db_session: object,
+    async_client: AsyncClient,
+    db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from unittest.mock import AsyncMock
 
     from app.models.snapshot import Snapshot
     from app.services import scheduler as scheduler_service
-    from httpx import AsyncClient
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    db: AsyncSession = db_session  # type: ignore[assignment]
-    assert db.bind is not None
+    assert db_session.bind is not None
     monkeypatch.setattr(
         scheduler_service,
         "AsyncSessionLocal",
-        async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False),
+        async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False),
     )
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-    created = await client.post(
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
+    created = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -632,7 +613,7 @@ async def test_scheduled_execution_rejects_rows_outside_resolved_snapshot_window
         scheduled_for=datetime(2026, 8, 31, 3, tzinfo=UTC),
     )
 
-    runs_response = await client.get(
+    runs_response = await async_client.get(
         "/api/v1/admin/schedules/jobs/",
         params={"schedule_id": schedule_id},
     )
@@ -642,7 +623,7 @@ async def test_scheduled_execution_rejects_rows_outside_resolved_snapshot_window
     assert runs[0]["status"] == "failed"
     assert "1 of 1 cached rows do not match" in runs[0]["error_detail"]
 
-    snapshot = await db.scalar(
+    snapshot = await db_session.scalar(
         select(Snapshot).where(Snapshot.endpoint_id == uuid.UUID(endpoint_id))
     )
     assert snapshot is None
@@ -650,16 +631,14 @@ async def test_scheduled_execution_rejects_rows_outside_resolved_snapshot_window
 
 @pytest.mark.integration
 async def test_run_now_accepts_an_explicit_logical_date(
-    async_client: object, monkeypatch: pytest.MonkeyPatch
+    async_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from unittest.mock import AsyncMock
 
     from app.services import schedule as schedule_service
-    from httpx import AsyncClient
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    endpoint_id = await _create_snapshot_endpoint_with_date_range(client)
-    created = await client.post(
+    endpoint_id = await _create_snapshot_endpoint_with_date_range(async_client)
+    created = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint_id,
@@ -675,7 +654,7 @@ async def test_run_now_accepts_an_explicit_logical_date(
     execute_job = AsyncMock()
     monkeypatch.setattr(schedule_service, "execute_scheduled_job", execute_job)
 
-    response = await client.post(
+    response = await async_client.post(
         f"/api/v1/admin/schedules/{created.json()['id']}/run",
         json={"logical_date": "2026-08-30"},
     )
@@ -688,11 +667,7 @@ async def test_run_now_accepts_an_explicit_logical_date(
 
 
 @pytest.mark.integration
-async def test_create_schedule(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_schedule(async_client: AsyncClient) -> None:
     # Create connection and endpoint first
     conn_payload = {
         "name": f"test-conn-sched-{uuid.uuid4().hex[:8]}",
@@ -701,7 +676,7 @@ async def test_create_schedule(async_client: object) -> None:
         "username": "hr",
         "password": "secret",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     assert r.status_code == 201
     conn_id = r.json()["id"]
 
@@ -713,7 +688,7 @@ async def test_create_schedule(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "data_strategy": "snapshot",
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     assert r.status_code == 201
     ep_id = r.json()["id"]
 
@@ -723,7 +698,7 @@ async def test_create_schedule(async_client: object) -> None:
         "schedule_type": "interval",
         "interval_seconds": 60,
     }
-    response = await client.post("/api/v1/admin/schedules/", json=sched_payload)
+    response = await async_client.post("/api/v1/admin/schedules/", json=sched_payload)
     assert response.status_code == 201
     data = response.json()
     assert data["endpoint_id"] == ep_id
@@ -735,17 +710,13 @@ async def test_create_schedule(async_client: object) -> None:
 
 @pytest.mark.integration
 async def test_create_schedule_with_invalid_stored_schema_returns_422(
-    async_client: object,
-    db_session: object,
+    async_client: AsyncClient,
+    db_session: AsyncSession,
 ) -> None:
     from app.models.endpoint import ApiEndpoint
-    from httpx import AsyncClient
     from sqlalchemy import update
-    from sqlalchemy.ext.asyncio import AsyncSession
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    session: AsyncSession = db_session  # type: ignore[assignment]
-    connection = await client.post(
+    connection = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"test-conn-invalid-schema-schedule-{uuid.uuid4().hex[:8]}",
@@ -755,7 +726,7 @@ async def test_create_schedule_with_invalid_stored_schema_returns_422(
             "password": "tiger",
         },
     )
-    endpoint = await client.post(
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"invalid-schema-schedule-{uuid.uuid4().hex[:8]}",
@@ -777,17 +748,17 @@ async def test_create_schedule_with_invalid_stored_schema_returns_422(
     assert endpoint.status_code == 201
     endpoint_id = uuid.UUID(endpoint.json()["id"])
 
-    await session.execute(
+    await db_session.execute(
         update(ApiEndpoint)
         .where(ApiEndpoint.id == endpoint_id)
         .values(
             param_schema_json={"store_id": {"type": "integer", "required": True, "default": "abc"}}
         )
     )
-    await session.flush()
-    session.expire_all()
+    await db_session.flush()
+    db_session.expire_all()
 
-    response = await client.post(
+    response = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": str(endpoint_id),
@@ -801,11 +772,7 @@ async def test_create_schedule_with_invalid_stored_schema_returns_422(
 
 
 @pytest.mark.integration
-async def test_create_duplicate_schedule_returns_409(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_create_duplicate_schedule_returns_409(async_client: AsyncClient) -> None:
     conn_payload = {
         "name": f"test-conn-dup-sched-{uuid.uuid4().hex[:8]}",
         "host": "oracle.example.com",
@@ -813,7 +780,7 @@ async def test_create_duplicate_schedule_returns_409(async_client: object) -> No
         "username": "hr",
         "password": "secret",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_payload = {
@@ -824,7 +791,7 @@ async def test_create_duplicate_schedule_returns_409(async_client: object) -> No
         "sql_text": "SELECT 1 FROM dual",
         "data_strategy": "snapshot",
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     ep_id = r.json()["id"]
 
     sched_payload = {
@@ -833,40 +800,28 @@ async def test_create_duplicate_schedule_returns_409(async_client: object) -> No
         "interval_seconds": 60,
     }
 
-    r1 = await client.post("/api/v1/admin/schedules/", json=sched_payload)
+    r1 = await async_client.post("/api/v1/admin/schedules/", json=sched_payload)
     assert r1.status_code == 201
 
-    r2 = await client.post("/api/v1/admin/schedules/", json=sched_payload)
+    r2 = await async_client.post("/api/v1/admin/schedules/", json=sched_payload)
     assert r2.status_code == 409
 
 
 @pytest.mark.integration
-async def test_list_schedules(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/schedules/")
+async def test_list_schedules(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/schedules/")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
 
 
 @pytest.mark.integration
-async def test_get_schedule_not_found(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get(f"/api/v1/admin/schedules/{uuid.uuid4()}")
+async def test_get_schedule_not_found(async_client: AsyncClient) -> None:
+    response = await async_client.get(f"/api/v1/admin/schedules/{uuid.uuid4()}")
     assert response.status_code == 404
 
 
 @pytest.mark.integration
-async def test_update_schedule(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_update_schedule(async_client: AsyncClient) -> None:
     # Setup
     conn_payload = {
         "name": f"test-conn-upd-sched-{uuid.uuid4().hex[:8]}",
@@ -875,7 +830,7 @@ async def test_update_schedule(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_payload = {
@@ -886,7 +841,7 @@ async def test_update_schedule(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "data_strategy": "snapshot",
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     ep_id = r.json()["id"]
 
     sched_payload = {
@@ -894,13 +849,13 @@ async def test_update_schedule(async_client: object) -> None:
         "schedule_type": "interval",
         "interval_seconds": 300,
     }
-    r = await client.post("/api/v1/admin/schedules/", json=sched_payload)
+    r = await async_client.post("/api/v1/admin/schedules/", json=sched_payload)
     assert r.status_code == 201
     sched_id = r.json()["id"]
 
     # Update
     update_payload = {"interval_seconds": 600, "is_active": False}
-    r2 = await client.put(f"/api/v1/admin/schedules/{sched_id}", json=update_payload)
+    r2 = await async_client.put(f"/api/v1/admin/schedules/{sched_id}", json=update_payload)
     assert r2.status_code == 200
     data = r2.json()
     assert data["interval_seconds"] == 600
@@ -908,11 +863,7 @@ async def test_update_schedule(async_client: object) -> None:
 
 
 @pytest.mark.integration
-async def test_delete_schedule(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_delete_schedule(async_client: AsyncClient) -> None:
     # Setup
     conn_payload = {
         "name": f"test-conn-del-sched-{uuid.uuid4().hex[:8]}",
@@ -921,7 +872,7 @@ async def test_delete_schedule(async_client: object) -> None:
         "username": "scott",
         "password": "tiger",
     }
-    r = await client.post("/api/v1/admin/connections/", json=conn_payload)
+    r = await async_client.post("/api/v1/admin/connections/", json=conn_payload)
     conn_id = r.json()["id"]
 
     ep_payload = {
@@ -932,7 +883,7 @@ async def test_delete_schedule(async_client: object) -> None:
         "sql_text": "SELECT 1 FROM dual",
         "data_strategy": "snapshot",
     }
-    r = await client.post("/api/v1/admin/endpoints/", json=ep_payload)
+    r = await async_client.post("/api/v1/admin/endpoints/", json=ep_payload)
     ep_id = r.json()["id"]
 
     sched_payload = {
@@ -940,32 +891,27 @@ async def test_delete_schedule(async_client: object) -> None:
         "schedule_type": "cron",
         "cron_expression": "0 0 * * *",
     }
-    r = await client.post("/api/v1/admin/schedules/", json=sched_payload)
+    r = await async_client.post("/api/v1/admin/schedules/", json=sched_payload)
     assert r.status_code == 201
     sched_id = r.json()["id"]
 
     # Delete
-    r_del = await client.delete(f"/api/v1/admin/schedules/{sched_id}")
+    r_del = await async_client.delete(f"/api/v1/admin/schedules/{sched_id}")
     assert r_del.status_code == 204
 
     # Verify deleted
-    r_get = await client.get(f"/api/v1/admin/schedules/{sched_id}")
+    r_get = await async_client.get(f"/api/v1/admin/schedules/{sched_id}")
     assert r_get.status_code == 404
 
 
 @pytest.mark.integration
 async def test_delete_schedule_preserves_job_run_history(
-    async_client: object, db_session: object
+    async_client: AsyncClient, db_session: AsyncSession
 ) -> None:
     from app.models.job_run import JobRun, JobRunStatus
-    from httpx import AsyncClient
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession
 
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    db: AsyncSession = db_session  # type: ignore[assignment]
-
-    connection = await client.post(
+    connection = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": f"test-conn-history-{uuid.uuid4().hex[:8]}",
@@ -975,7 +921,7 @@ async def test_delete_schedule_preserves_job_run_history(
             "password": "test-password",
         },
     )
-    endpoint = await client.post(
+    endpoint = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": f"history-ep-{uuid.uuid4().hex[:8]}",
@@ -986,7 +932,7 @@ async def test_delete_schedule_preserves_job_run_history(
             "data_strategy": "snapshot",
         },
     )
-    schedule = await client.post(
+    schedule = await async_client.post(
         "/api/v1/admin/schedules/",
         json={
             "endpoint_id": endpoint.json()["id"],
@@ -1003,24 +949,20 @@ async def test_delete_schedule_preserves_job_run_history(
         status=JobRunStatus.success,
         row_count=1,
     )
-    db.add(job_run)
-    await db.commit()
+    db_session.add(job_run)
+    await db_session.commit()
 
-    deleted = await client.delete(f"/api/v1/admin/schedules/{schedule_id}")
+    deleted = await async_client.delete(f"/api/v1/admin/schedules/{schedule_id}")
     assert deleted.status_code == 204
 
-    preserved = await db.scalar(select(JobRun).where(JobRun.id == job_run.id))
+    preserved = await db_session.scalar(select(JobRun).where(JobRun.id == job_run.id))
     assert preserved is not None
-    await db.refresh(preserved)
+    await db_session.refresh(preserved)
     assert preserved.schedule_id is None
 
 
 @pytest.mark.integration
-async def test_list_job_runs(async_client: object) -> None:
-    from httpx import AsyncClient
-
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
-    response = await client.get("/api/v1/admin/schedules/jobs/")
+async def test_list_job_runs(async_client: AsyncClient) -> None:
+    response = await async_client.get("/api/v1/admin/schedules/jobs/")
     assert response.status_code == 200
     assert isinstance(response.json(), list)

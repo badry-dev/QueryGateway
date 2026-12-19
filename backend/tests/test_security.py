@@ -120,50 +120,44 @@ class TestAuthSecurity:
         assert r.status_code == 201
         return ep_path
 
-    async def test_missing_authorization_header(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+    async def test_missing_authorization_header(self, async_client: AsyncClient) -> None:
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("miss-auth"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         assert r.status_code == 401
 
-    async def test_malformed_bearer_token(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+    async def test_malformed_bearer_token(self, async_client: AsyncClient) -> None:
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("mal-bearer"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
         # Completely malformed
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": "Bearer not.a.valid.jwt"},
         )
         assert r.status_code == 401
 
-    async def test_expired_token_rejected(self, async_client: object) -> None:
+    async def test_expired_token_rejected(self, async_client: AsyncClient) -> None:
         """Expired JWTs must be rejected."""
         from datetime import UTC, datetime, timedelta  # noqa: PLC0415
 
         import jwt as pyjwt  # noqa: PLC0415
 
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("exp-bearer"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
         # Create a token with a fake secret — will be invalid
         now = datetime.now(UTC)
@@ -172,16 +166,14 @@ class TestAuthSecurity:
             "fake-secret",
             algorithm="HS256",
         )
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": f"Bearer {expired_token}"},
         )
         assert r.status_code == 401
 
-    async def test_malformed_basic_credentials(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+    async def test_malformed_basic_credentials(self, async_client: AsyncClient) -> None:
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={
                 "name": _unique("mal-basic"),
@@ -191,59 +183,55 @@ class TestAuthSecurity:
             },
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
         # Malformed base64
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": "Basic !!!not-base64!!!"},
         )
         assert r.status_code == 401
 
-    async def test_empty_api_key(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_empty_api_key(self, async_client: AsyncClient) -> None:
         apikey_name = _unique("empty-key")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/with-key",
             json={"name": apikey_name, "method_type": "api_key"},
         )
         assert r.status_code == 201
         # Look up the created auth method by name
-        r2 = await client.get("/api/v1/admin/auth/")
+        r2 = await async_client.get("/api/v1/admin/auth/")
         auth_id = next(a["id"] for a in r2.json() if a["name"] == apikey_name)
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
         # Empty X-Api-Key
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"X-Api-Key": ""},
         )
         assert r.status_code == 401
 
     async def test_rotated_bearer_invalidates_old_tokens(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
         """After rotation, previously issued tokens must be rejected."""
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("rot-bearer"), "method_type": "bearer"},
         )
         auth_id = r.json()["id"]
-        ep_path = await self._create_protected_endpoint(client, auth_id)
+        ep_path = await self._create_protected_endpoint(async_client, auth_id)
 
         # Issue token
-        r = await client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
+        r = await async_client.post(f"/api/v1/admin/auth/{auth_id}/issue-token")
         old_token = r.json()["token"]
 
         # Rotate
-        r = await client.post(f"/api/v1/admin/auth/{auth_id}/rotate")
+        r = await async_client.post(f"/api/v1/admin/auth/{auth_id}/rotate")
         assert r.status_code == 200
 
         # Old token should now fail
-        r = await client.get(
+        r = await async_client.get(
             f"/api/v1/data/{ep_path}",
             headers={"Authorization": f"Bearer {old_token}"},
         )
@@ -258,11 +246,9 @@ class TestCredentialLeakage:
     """Verify secrets are never returned in API responses."""
 
     async def test_connection_password_not_in_response(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("leak-conn"),
@@ -280,16 +266,14 @@ class TestCredentialLeakage:
 
         # Also check GET
         conn_id = r.json()["id"]
-        r = await client.get(f"/api/v1/admin/connections/{conn_id}")
+        r = await async_client.get(f"/api/v1/admin/connections/{conn_id}")
         assert "SuperSecretPassword123!" not in r.text
 
     async def test_auth_method_secrets_not_in_response(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
         # Bearer
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": _unique("leak-bearer"), "method_type": "bearer"},
         )
@@ -298,7 +282,7 @@ class TestCredentialLeakage:
         assert "config_json" not in r.text
 
         # Basic
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={
                 "name": _unique("leak-basic"),
@@ -311,10 +295,8 @@ class TestCredentialLeakage:
         assert "MySecretPassword" not in r.text
         assert "password_hash" not in r.text
 
-    async def test_settings_mask_secrets(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.get("/api/v1/admin/settings/")
+    async def test_settings_mask_secrets(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/settings/")
         assert r.status_code == 200
         # No raw encryption keys or sensitive values should leak
 
@@ -326,43 +308,33 @@ class TestCredentialLeakage:
 class TestMalformedRequests:
     """Verify malformed inputs are rejected gracefully."""
 
-    async def test_invalid_uuid_path_param(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.get("/api/v1/admin/connections/not-a-uuid")
+    async def test_invalid_uuid_path_param(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/admin/connections/not-a-uuid")
         assert r.status_code == 422
 
-    async def test_missing_required_fields(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_missing_required_fields(self, async_client: AsyncClient) -> None:
         # Connection without required host
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={"name": "test"},
         )
         assert r.status_code == 422
 
-    async def test_empty_json_body(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post("/api/v1/admin/connections/", json={})
+    async def test_empty_json_body(self, async_client: AsyncClient) -> None:
+        r = await async_client.post("/api/v1/admin/connections/", json={})
         assert r.status_code == 422
 
-    async def test_invalid_auth_method_type(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+    async def test_invalid_auth_method_type(self, async_client: AsyncClient) -> None:
+        r = await async_client.post(
             "/api/v1/admin/auth/",
             json={"name": "test", "method_type": "oauth2"},
         )
         assert r.status_code == 422
 
     async def test_nonexistent_connection_for_endpoint(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("orphan-ep"),
@@ -432,11 +404,9 @@ class TestPathValidation:
 class TestDataEndpointParams:
     """Verify parameter validation on data endpoints."""
 
-    async def test_missing_required_param(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
+    async def test_missing_required_param(self, async_client: AsyncClient) -> None:
         # Create connection + endpoint with required param
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("param-conn"),
@@ -449,7 +419,7 @@ class TestDataEndpointParams:
         conn_id = r.json()["id"]
 
         ep_path = _unique("param-data")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("param-ep"),
@@ -465,16 +435,14 @@ class TestDataEndpointParams:
         assert r.status_code == 201
 
         # Call without required param → 422
-        r = await client.get(f"/api/v1/data/{ep_path}")
+        r = await async_client.get(f"/api/v1/data/{ep_path}")
         assert r.status_code == 422
         assert "id" in r.json()["detail"]
 
     async def test_required_live_param_does_not_fall_back_to_scheduler_default(
-        self, async_client: object
+        self, async_client: AsyncClient
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        connection = await client.post(
+        connection = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("required-default-conn"),
@@ -487,7 +455,7 @@ class TestDataEndpointParams:
         assert connection.status_code == 201
 
         ep_path = _unique("required-default-data")
-        endpoint = await client.post(
+        endpoint = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("required-default-ep"),
@@ -506,17 +474,16 @@ class TestDataEndpointParams:
         )
         assert endpoint.status_code == 201
 
-        response = await client.get(f"/api/v1/data/{ep_path}")
+        response = await async_client.get(f"/api/v1/data/{ep_path}")
         assert response.status_code == 422
         assert "business_date" in response.json()["detail"]
         assert "Field required" in response.json()["detail"]
 
     async def test_live_date_params_accept_dd_mm_yyyy(
         self,
-        async_client: object,
+        async_client: AsyncClient,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
         captured_params: dict[str, object] = {}
 
         async def fake_execute_query(
@@ -529,7 +496,7 @@ class TestDataEndpointParams:
 
         monkeypatch.setattr("app.services.data.execute_query", fake_execute_query)
 
-        connection = await client.post(
+        connection = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("date-format-conn"),
@@ -542,7 +509,7 @@ class TestDataEndpointParams:
         assert connection.status_code == 201
 
         ep_path = _unique("date-format-data")
-        endpoint = await client.post(
+        endpoint = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("date-format-ep"),
@@ -568,7 +535,7 @@ class TestDataEndpointParams:
         )
         assert endpoint.status_code == 201
 
-        response = await client.get(
+        response = await async_client.get(
             f"/api/v1/data/{ep_path}?start_date=08-08-2026&end_date=15-08-2026"
         )
         assert response.status_code == 200
@@ -577,10 +544,8 @@ class TestDataEndpointParams:
             "end_date": date(2026, 8, 15),
         }
 
-    async def test_invalid_param_type(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.post(
+    async def test_invalid_param_type(self, async_client: AsyncClient) -> None:
+        r = await async_client.post(
             "/api/v1/admin/connections/",
             json={
                 "name": _unique("type-conn"),
@@ -593,7 +558,7 @@ class TestDataEndpointParams:
         conn_id = r.json()["id"]
 
         ep_path = _unique("type-data")
-        r = await client.post(
+        r = await async_client.post(
             "/api/v1/admin/endpoints/",
             json={
                 "name": _unique("type-ep"),
@@ -609,12 +574,10 @@ class TestDataEndpointParams:
         assert r.status_code == 201
 
         # Pass non-integer → 422
-        r = await client.get(f"/api/v1/data/{ep_path}?id=not-a-number")
+        r = await async_client.get(f"/api/v1/data/{ep_path}?id=not-a-number")
         assert r.status_code == 422
 
-    async def test_nonexistent_data_path(self, async_client: object) -> None:
-        client: AsyncClient = async_client  # type: ignore[assignment]
-
-        r = await client.get("/api/v1/data/this-path-does-not-exist")
+    async def test_nonexistent_data_path(self, async_client: AsyncClient) -> None:
+        r = await async_client.get("/api/v1/data/this-path-does-not-exist")
         assert r.status_code == 404
         assert "No endpoint registered" in r.json()["detail"]
