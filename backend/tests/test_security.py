@@ -152,9 +152,9 @@ class TestAuthSecurity:
 
     async def test_expired_token_rejected(self, async_client: object) -> None:
         """Expired JWTs must be rejected."""
-        from datetime import UTC, datetime, timedelta  # noqa: PLC0415
+        from datetime import UTC, datetime, timedelta
 
-        import jwt as pyjwt  # noqa: PLC0415
+        import jwt as pyjwt
 
         client: AsyncClient = async_client  # type: ignore[assignment]
 
