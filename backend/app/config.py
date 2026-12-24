@@ -4,6 +4,8 @@ from cryptography.fernet import Fernet
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.auth.hashing import ADMIN_PASSWORD_HASH_COMMAND
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -59,9 +61,7 @@ class Settings(BaseSettings):
     # The app supports a single admin account whose username and bcrypt
     # password hash are supplied via environment variables. There is no
     # users table; rotating the credential means redeploying with a new
-    # ADMIN_PASSWORD_HASH. Generate the hash with:
-    #   python -c "from app.auth.hashing import hash_password; \
-    #              print(hash_password('your-password'))"
+    # ADMIN_PASSWORD_HASH. Generate the hash with ADMIN_PASSWORD_HASH_COMMAND.
     admin_username: str = Field(min_length=1)
     admin_password_hash: str = Field(min_length=1)
 
@@ -83,8 +83,7 @@ class Settings(BaseSettings):
         except ValueError as exc:
             raise ValueError(
                 "ADMIN_PASSWORD_HASH must be a bcrypt hash. Generate with: "
-                'python -c "from app.auth.hashing import hash_password; '
-                "print(hash_password('your-password'))\""
+                f"{ADMIN_PASSWORD_HASH_COMMAND}"
             ) from exc
         return value
 
