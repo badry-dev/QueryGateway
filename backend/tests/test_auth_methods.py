@@ -74,7 +74,7 @@ def test_verify_token_wrong_secret_raises() -> None:
 
 def test_verify_expired_token_raises() -> None:
 
-    import jwt  # noqa: PLC0415
+    import jwt
 
     secret = generate_signing_secret()
     now = datetime.now(UTC)

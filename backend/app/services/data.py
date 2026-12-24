@@ -244,7 +244,7 @@ class DataService:
             try:
                 decoded = base64.b64decode(authorization[6:]).decode()
                 username, _, password = decoded.partition(":")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Malformed Basic credentials.",

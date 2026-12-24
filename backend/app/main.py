@@ -55,7 +55,7 @@ def _init_oracle_client() -> None:
     if not settings.oracle_client_lib_dir:
         return
     try:
-        import oracledb  # noqa: PLC0415
+        import oracledb
 
         oracledb.init_oracle_client(lib_dir=settings.oracle_client_lib_dir)
         log.info(

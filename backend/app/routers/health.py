@@ -50,7 +50,7 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> JSONResponse:
     try:
         await db.execute(text("SELECT 1"))
         checks["db"] = "ok"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - any DB failure means not ready
         log.error("db_health_check_failed", error=str(exc))
         checks["db"] = "error"
         return JSONResponse(

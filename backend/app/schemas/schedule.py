@@ -79,7 +79,7 @@ def _validate_cron_expression(value: str | None) -> str | None:
     if len(parts) != 5:
         raise ValueError("Cron expression must have exactly 5 fields.")
 
-    from apscheduler.triggers.cron import CronTrigger  # noqa: PLC0415
+    from apscheduler.triggers.cron import CronTrigger
 
     try:
         CronTrigger.from_crontab(normalized)
