@@ -278,13 +278,12 @@ async def _seed_snapshot_endpoint(
 
 @pytest.mark.integration
 async def test_snapshot_requires_declared_required_parameters(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
-    response = await client.get(f"/api/v1/data/{path}")
+    response = await async_client.get(f"/api/v1/data/{path}")
 
     assert response.status_code == 422
     assert "Field required" in response.json()["detail"]
@@ -293,13 +292,12 @@ async def test_snapshot_requires_declared_required_parameters(
 
 @pytest.mark.integration
 async def test_snapshot_filters_dates_and_store_as_data_parameters(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={
             "start_date": "2026-08-15",
@@ -315,11 +313,10 @@ async def test_snapshot_filters_dates_and_store_as_data_parameters(
 
 @pytest.mark.integration
 async def test_snapshot_filters_oracle_datetime_strings_as_dates(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -332,7 +329,7 @@ async def test_snapshot_filters_oracle_datetime_strings_as_dates(
     ]
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={
             "start_date": "2026-08-15",
@@ -349,13 +346,12 @@ async def test_snapshot_filters_oracle_datetime_strings_as_dates(
 
 @pytest.mark.integration
 async def test_snapshot_rejects_request_outside_retained_coverage(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-09-01", "end_date": "2026-09-07"},
     )
@@ -366,13 +362,12 @@ async def test_snapshot_rejects_request_outside_retained_coverage(
 
 @pytest.mark.integration
 async def test_snapshot_rejects_reversed_parameter_range(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-08-25", "end_date": "2026-08-15"},
     )
@@ -383,14 +378,13 @@ async def test_snapshot_rejects_reversed_parameter_range(
 
 @pytest.mark.integration
 async def test_snapshot_rejection_log_contains_required_request_context(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
     with capture_logs() as logs:
-        response = await client.get(
+        response = await async_client.get(
             f"/api/v1/data/{path}",
             params={"start_date": "2026-08-25", "end_date": "2026-08-15"},
             headers={"X-Request-ID": "snapshot-review-log"},
@@ -411,13 +405,12 @@ async def test_snapshot_rejection_log_contains_required_request_context(
 
 @pytest.mark.integration
 async def test_snapshot_returns_empty_data_for_no_matches_inside_coverage(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={
             "start_date": "2026-08-21",
@@ -433,11 +426,10 @@ async def test_snapshot_returns_empty_data_for_no_matches_inside_coverage(
 
 @pytest.mark.integration
 async def test_snapshot_rejects_retained_rows_that_contradict_resolved_coverage(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -449,7 +441,7 @@ async def test_snapshot_rejects_retained_rows_that_contradict_resolved_coverage(
     await db_session.flush()
 
     with capture_logs() as logs:
-        response = await client.get(
+        response = await async_client.get(
             f"/api/v1/data/{path}",
             params={"start_date": "2026-08-20", "end_date": "2026-08-20"},
         )
@@ -467,11 +459,10 @@ async def test_snapshot_rejects_retained_rows_that_contradict_resolved_coverage(
 
 @pytest.mark.integration
 async def test_snapshot_rejects_retained_non_array_payload(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -484,7 +475,7 @@ async def test_snapshot_rejects_retained_non_array_payload(
     await db_session.flush()
 
     with capture_logs() as logs:
-        response = await client.get(
+        response = await async_client.get(
             f"/api/v1/data/{path}",
             params={"start_date": "2026-08-20", "end_date": "2026-08-20"},
         )
@@ -498,11 +489,10 @@ async def test_snapshot_rejects_retained_non_array_payload(
 
 @pytest.mark.integration
 async def test_snapshot_selects_newest_retained_snapshot_that_covers_request(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -533,7 +523,7 @@ async def test_snapshot_selects_newest_retained_snapshot_that_covers_request(
     )
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={
             "start_date": "2026-08-20",
@@ -548,12 +538,11 @@ async def test_snapshot_selects_newest_retained_snapshot_that_covers_request(
 
 @pytest.mark.integration
 async def test_snapshot_candidate_job_runs_are_loaded_in_one_batch(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     original_get_by_ids = JobRunRepository.get_by_ids
     batch_call_count = 0
 
@@ -567,7 +556,7 @@ async def test_snapshot_candidate_job_runs_are_loaded_in_one_batch(
 
     monkeypatch.setattr(JobRunRepository, "get_by_ids", tracked_get_by_ids)
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-08-20", "end_date": "2026-08-20"},
     )
@@ -578,11 +567,10 @@ async def test_snapshot_candidate_job_runs_are_loaded_in_one_batch(
 
 @pytest.mark.integration
 async def test_omitted_all_value_filter_skips_fixed_value_snapshot(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -613,7 +601,7 @@ async def test_omitted_all_value_filter_skips_fixed_value_snapshot(
     )
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-08-20", "end_date": "2026-08-20"},
     )
@@ -624,11 +612,10 @@ async def test_omitted_all_value_filter_skips_fixed_value_snapshot(
 
 @pytest.mark.integration
 async def test_omitted_optional_filter_requires_a_null_resolved_snapshot(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -671,7 +658,7 @@ async def test_omitted_optional_filter_requires_a_null_resolved_snapshot(
     )
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-08-20", "end_date": "2026-08-20"},
     )
@@ -682,11 +669,10 @@ async def test_omitted_optional_filter_requires_a_null_resolved_snapshot(
 
 @pytest.mark.integration
 async def test_legacy_snapshot_cannot_silently_ignore_unmapped_parameters(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -697,7 +683,7 @@ async def test_legacy_snapshot_cannot_silently_ignore_unmapped_parameters(
     }
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={"start_date": "2026-08-15", "end_date": "2026-08-25"},
     )
@@ -708,11 +694,10 @@ async def test_legacy_snapshot_cannot_silently_ignore_unmapped_parameters(
 
 @pytest.mark.integration
 async def test_snapshot_rejects_unavailable_cached_filter_column(
-    async_client: object,
+    async_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    path = await _seed_snapshot_endpoint(client, db_session)
+    path = await _seed_snapshot_endpoint(async_client, db_session)
     endpoint = (
         await db_session.execute(select(ApiEndpoint).where(ApiEndpoint.path == path))
     ).scalar_one()
@@ -725,7 +710,7 @@ async def test_snapshot_rejects_unavailable_cached_filter_column(
     }
     await db_session.flush()
 
-    response = await client.get(
+    response = await async_client.get(
         f"/api/v1/data/{path}",
         params={
             "start_date": "2026-08-15",

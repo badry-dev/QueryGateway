@@ -23,6 +23,7 @@ from app.schemas.auth_method import AuthMethodCreate
 from app.services.auth_method import AuthMethodService
 from httpx import AsyncClient
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def _unique(prefix: str) -> str:
@@ -33,11 +34,9 @@ def _unique(prefix: str) -> str:
 
 
 @pytest.mark.integration
-async def test_api_key_query_param_no_longer_authenticates(async_client: object) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-
+async def test_api_key_query_param_no_longer_authenticates(async_client: AsyncClient) -> None:
     # Connection
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/connections/",
         json={
             "name": _unique("l1-conn"),
@@ -50,19 +49,19 @@ async def test_api_key_query_param_no_longer_authenticates(async_client: object)
     conn_id = r.json()["id"]
 
     # API key auth method — capture the one-time plaintext key.
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/auth/with-key",
         json={"name": _unique("l1-key"), "method_type": "api_key"},
     )
     assert r.status_code == 201
     plaintext_key = r.json()["api_key"]
-    methods = (await client.get("/api/v1/admin/auth/")).json()
+    methods = (await async_client.get("/api/v1/admin/auth/")).json()
     auth_id = next(m["id"] for m in methods if m["key_prefix"])
 
     # Snapshot endpoint so a successful auth lands on the 503 "no snapshot"
     # path rather than attempting a real Oracle query.
     ep_path = _unique("l1-data")
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("l1-ep"),
@@ -77,18 +76,18 @@ async def test_api_key_query_param_no_longer_authenticates(async_client: object)
 
     # Query-string key must NOT authenticate any more — and the 401 guidance
     # points only at the header.
-    r = await client.get(f"/api/v1/data/{ep_path}?api_key={plaintext_key}")
+    r = await async_client.get(f"/api/v1/data/{ep_path}?api_key={plaintext_key}")
     assert r.status_code == 401
     detail = r.json()["detail"]
     assert "X-Api-Key" in detail
     assert "query" not in detail.lower()
 
     # Header key still authenticates (reaches the snapshot path → 503).
-    r = await client.get(f"/api/v1/data/{ep_path}", headers={"X-Api-Key": plaintext_key})
+    r = await async_client.get(f"/api/v1/data/{ep_path}", headers={"X-Api-Key": plaintext_key})
     assert r.status_code == 503
 
     # Wrong header key is rejected.
-    r = await client.get(f"/api/v1/data/{ep_path}", headers={"X-Api-Key": "wrong"})
+    r = await async_client.get(f"/api/v1/data/{ep_path}", headers={"X-Api-Key": "wrong"})
     assert r.status_code == 401
 
 
@@ -200,9 +199,8 @@ def test_verify_password_overlength_returns_false_not_raises() -> None:
 
 
 @pytest.mark.integration
-async def test_login_overlength_password_returns_422(async_client: object) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    r = await client.post(
+async def test_login_overlength_password_returns_422(async_client: AsyncClient) -> None:
+    r = await async_client.post(
         "/api/v1/auth/login",
         json={"username": "admin", "password": "a" * 200},
     )
@@ -213,9 +211,9 @@ async def test_login_overlength_password_returns_422(async_client: object) -> No
 
 
 @pytest.mark.integration
-async def test_verify_basic_correctness(db_session: object) -> None:
+async def test_verify_basic_correctness(db_session: AsyncSession) -> None:
     """verify_basic returns the right answer for every credential combination."""
-    svc = AuthMethodService(AuthMethodRepository(db_session))  # type: ignore[arg-type]
+    svc = AuthMethodService(AuthMethodRepository(db_session))
     response, _ = await svc.create_auth_method(
         AuthMethodCreate(
             name=_unique("l5-basic"),
@@ -237,7 +235,7 @@ async def test_verify_basic_correctness(db_session: object) -> None:
 
 @pytest.mark.integration
 async def test_verify_basic_no_early_return_on_username_mismatch(
-    db_session: object, monkeypatch: pytest.MonkeyPatch
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The bcrypt check must run even when the username does not match (L5),
     so an attacker can't enumerate usernames via response timing."""
@@ -253,7 +251,7 @@ async def test_verify_basic_no_early_return_on_username_mismatch(
     # strict happy — the symbol isn't re-exported).
     monkeypatch.setattr("app.services.auth_method.verify_password", spy)
 
-    svc = AuthMethodService(AuthMethodRepository(db_session))  # type: ignore[arg-type]
+    svc = AuthMethodService(AuthMethodRepository(db_session))
     response, _ = await svc.create_auth_method(
         AuthMethodCreate(
             name=_unique("l5-timing"),

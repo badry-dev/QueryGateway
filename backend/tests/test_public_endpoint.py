@@ -155,11 +155,10 @@ async def _make_connection(client: AsyncClient) -> str:
 
 
 @pytest.mark.integration
-async def test_create_endpoint_no_auth_returns_422(async_client: object) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    conn_id = await _make_connection(client)
+async def test_create_endpoint_no_auth_returns_422(async_client: AsyncClient) -> None:
+    conn_id = await _make_connection(async_client)
 
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("pub-ep"),
@@ -175,11 +174,10 @@ async def test_create_endpoint_no_auth_returns_422(async_client: object) -> None
 
 
 @pytest.mark.integration
-async def test_create_explicit_public_endpoint_201(async_client: object) -> None:
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    conn_id = await _make_connection(client)
+async def test_create_explicit_public_endpoint_201(async_client: AsyncClient) -> None:
+    conn_id = await _make_connection(async_client)
 
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("pub-ep"),
@@ -195,19 +193,18 @@ async def test_create_explicit_public_endpoint_201(async_client: object) -> None
 
 @pytest.mark.integration
 async def test_update_detaching_auth_without_optin_returns_422(
-    async_client: object,
+    async_client: AsyncClient,
 ) -> None:
     """Removing the auth method without opting into public access is rejected."""
-    client: AsyncClient = async_client  # type: ignore[assignment]
-    conn_id = await _make_connection(client)
+    conn_id = await _make_connection(async_client)
 
     # Create a protected endpoint.
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/auth/",
         json={"name": _unique("pub-auth"), "method_type": "bearer"},
     )
     auth_id = r.json()["id"]
-    r = await client.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("pub-ep"),
@@ -221,14 +218,14 @@ async def test_update_detaching_auth_without_optin_returns_422(
     ep_id = r.json()["id"]
 
     # Detach the auth method without opting into public access → 422.
-    r = await client.put(
+    r = await async_client.put(
         f"/api/v1/admin/endpoints/{ep_id}",
         json={"auth_method_id": None},
     )
     assert r.status_code == 422
 
     # Detaching while opting in is allowed.
-    r = await client.put(
+    r = await async_client.put(
         f"/api/v1/admin/endpoints/{ep_id}",
         json={"auth_method_id": None, "allow_unauthenticated": True},
     )
@@ -238,14 +235,13 @@ async def test_update_detaching_auth_without_optin_returns_422(
 
 @pytest.mark.integration
 async def test_legacy_public_endpoint_requires_platform_authentication(
-    async_client: object, unauth_client: AsyncClient
+    async_client: AsyncClient, unauth_client: AsyncClient
 ) -> None:
     """The legacy public flag never permits anonymous data access."""
-    admin: AsyncClient = async_client  # type: ignore[assignment]
-    conn_id = await _make_connection(admin)
+    conn_id = await _make_connection(async_client)
 
     ep_path = _unique("pub-data")
-    r = await admin.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("pub-ep"),
@@ -268,10 +264,10 @@ async def test_legacy_public_endpoint_requires_platform_authentication(
 
     # The shared admin client carries a valid platform bearer token. It reaches
     # the snapshot path and returns 503 only because no snapshot exists yet.
-    authenticated = await admin.get(f"/api/v1/data/{ep_path}")
+    authenticated = await async_client.get(f"/api/v1/data/{ep_path}")
     assert authenticated.status_code == 503
 
-    authorization = admin.headers["Authorization"]
+    authorization = async_client.headers["Authorization"]
     token = authorization.removeprefix("Bearer ")
     whitespace_authenticated = await unauth_client.get(
         f"/api/v1/data/{ep_path}",
@@ -282,21 +278,20 @@ async def test_legacy_public_endpoint_requires_platform_authentication(
 
 @pytest.mark.integration
 async def test_deleting_auth_method_default_denies_endpoint(
-    async_client: object, unauth_client: AsyncClient, db_session: AsyncSession
+    async_client: AsyncClient, unauth_client: AsyncClient, db_session: AsyncSession
 ) -> None:
     """Deleting an auth method that an endpoint references (FK ondelete=SET NULL)
     must NOT make the endpoint public — it default-denies with 401. Closes the
     M1 side-channel where a protected endpoint could silently become public."""
-    admin: AsyncClient = async_client  # type: ignore[assignment]
-    conn_id = await _make_connection(admin)
+    conn_id = await _make_connection(async_client)
 
-    r = await admin.post(
+    r = await async_client.post(
         "/api/v1/admin/auth/",
         json={"name": _unique("orphan-auth"), "method_type": "bearer"},
     )
     auth_id = r.json()["id"]
     ep_path = _unique("orphan-data")
-    r = await admin.post(
+    r = await async_client.post(
         "/api/v1/admin/endpoints/",
         json={
             "name": _unique("orphan-ep"),
@@ -310,7 +305,7 @@ async def test_deleting_auth_method_default_denies_endpoint(
     assert r.status_code == 201
 
     # Delete the auth method → the FK ondelete=SET NULL orphans the endpoint.
-    r = await admin.delete(f"/api/v1/admin/auth/{auth_id}")
+    r = await async_client.delete(f"/api/v1/admin/auth/{auth_id}")
     assert r.status_code == 204
     # The shared test session caches the endpoint with its old auth_method_id;
     # drop the cache so the next read reflects the DB-side SET NULL (production
@@ -338,5 +333,5 @@ async def test_deleting_auth_method_default_denies_endpoint(
     # A valid platform-admin token must not bypass an orphaned endpoint's
     # explicit fallback setting. The administrator must repair the endpoint
     # configuration before data access resumes.
-    authenticated = await admin.get(f"/api/v1/data/{ep_path}")
+    authenticated = await async_client.get(f"/api/v1/data/{ep_path}")
     assert authenticated.status_code == 401
